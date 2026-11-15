@@ -1,0 +1,31 @@
+[project]
+name = "lotse"
+version = "0.1.0"
+description = "A terminal pilot that gets you back into a side project in two minutes."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENCE.md"]
+authors = [
+    { name = "Lyxxrn" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "jsonschema>=4.26.0",
+    "pydantic>=2.14.3",
+    "rich>=15.0.0",
+    "ruamel-yaml>=0.19.1",
+    "textual>=8.2.8",
+    "typer>=0.29.1",
+]
+
+[project.scripts]
+lotse = "lotse.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.4",
+]

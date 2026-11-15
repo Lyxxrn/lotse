@@ -1,0 +1,22 @@
+# Local agent instructions
+AGENTS.md
+
+# Virtual environment
+.venv/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Tool caches
+.ruff_cache/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
