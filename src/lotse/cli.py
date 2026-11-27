@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 import typer
 
 from lotse import __version__
+from lotse.config import DEFAULT_PROVIDER, ProviderName
 from lotse.logbook import default_db_path
 
 
@@ -25,12 +26,16 @@ def callback(
             help="Show the version and exit.",
         ),
     ] = False,
+    provider: Annotated[
+        ProviderName,
+        typer.Option(help="Model CLI for the briefing and the NEXT.md draft."),
+    ] = DEFAULT_PROVIDER,
 ) -> None:
     if ctx.invoked_subcommand is None:
         # imported here to optimise loading time
         from lotse.app import LotseApp
 
-        LotseApp(default_db_path(), Path.cwd()).run()
+        LotseApp(default_db_path(), Path.cwd(), provider).run()
 
 
 app = typer.Typer(invoke_without_command=True, callback=callback)

@@ -30,15 +30,16 @@ in the app is a buoy.
   console script, and a SQLite logbook migrated with `PRAGMA user_version`.
 
 **Status:** version 0.1.0, a first version built under a time limit. It is written to
-be cross-platform and has been tested on Linux only. It is not on PyPI yet.
+be cross-platform and has been tested on Linux only. The Gemini provider is new and has
+not been tested against the real Gemini CLI yet. Lotse is not on PyPI yet.
 
 ## How a session works
 
 1. **Start.** Run `lotse` in your project and pick the time you have: 20 or 90 minutes,
    or enter your own length.
 2. **Briefing.** Lotse picks a ticket that fits the time and energy, collects the
-   facts (git status, recent commits, TODOs, your last notes) and asks Claude to turn
-   them into a short briefing. A fact check rejects tickets and files that are not
+   facts (git status, recent commits, TODOs, your last notes) and asks the model to
+   turn them into a short briefing. A fact check rejects tickets and files that are not
    in the facts.
 3. **Work.** The Board tab moves tickets between To Do, In Progress and Done.
 4. **Wrap up.** Press `q`, add notes for next time, and Lotse drafts `NEXT.md`.
@@ -51,9 +52,13 @@ whether each epic is on track, and whether the weekly budget fits.
 ## Quickstart
 
 - Python 3.14, [uv](https://docs.astral.sh/uv/) and Git.
-- [Claude Code](https://docs.claude.com/en/docs/claude-code), optional but recommended,
-  installed and logged in. Lotse calls it headless and bills your subscription, not an
-  API key. Without it, the briefing is built from the facts and the `NEXT.md` draft
+- A model CLI, optional but recommended, installed and logged in:
+  - [Claude Code](https://docs.claude.com/en/docs/claude-code), the default. Lotse
+    calls it headless and bills your subscription, not an API key.
+  - [Gemini CLI](https://geminicli.com/docs/), with `lotse --provider gemini`. Lotse
+    uses the login the CLI already has. With an API key, calls are billed per token.
+
+  Without a model CLI, the briefing is built from the facts and the `NEXT.md` draft
   from a template, and a notification says why.
 
 Clone this repository and run `uv tool install .` inside the clone. Then:
@@ -71,6 +76,7 @@ Clone this repository and run `uv tool install .` inside the clone. Then:
 | Command | What it does |
 |---|---|
 | `lotse` | start a session in the current folder |
+| `lotse --provider gemini` | start a session with Gemini CLI instead of Claude Code |
 | `lotse init` | create a starter `backlog.yaml` |
 | `lotse status` | list open tickets per epic |
 | `lotse snapshot` | print the facts the model would get, as JSON |
@@ -124,14 +130,16 @@ cli.py ─ LotseApp (Textual)
            ├─ pick.py       ticket for the time and energy  ├─ code decides
            ├─ factcheck.py  reply against the facts         ┘
            ├─ briefing.py / wrap.py   prompt + JSON schema  ─ model phrases
-           │     └─ providers/claude_cli.py   claude -p, headless
+           │     └─ providers/   claude_cli.py or gemini_cli.py, headless
            ├─ forecast.py / week.py   reality factor, forecast span
            └─ logbook.py    SQLite: sessions and model calls
 ```
 
 - **Workflow, not agent.** Code collects the facts and picks the ticket. The model
   only phrases them.
-- **Adapter.** Providers implement a small `Protocol`. Another model is one more file.
+- **Adapter.** Providers implement a small `Protocol`, and the two CLI providers share
+  process handling, timeout and cancel through one base class. Another model is one more
+  file and one entry in `make_provider`.
 - **Rules as pure functions.** Picking a ticket, the fact check and the forecast take
   their inputs as arguments and read no clock, file or database.
 
@@ -139,8 +147,10 @@ cli.py ─ LotseApp (Textual)
 
 1. `facts.py` collects a snapshot from git, `NEXT.md` and the logbook, and `pick.py`
    chooses the ticket. If none fits, there is no model call at all.
-2. The provider runs the Claude Code CLI with no tools, a fixed system prompt, an
-   empty working directory and a JSON schema, then validates the reply itself.
+2. The provider runs the model CLI with a fixed system prompt in an empty working
+   directory and validates the reply against a JSON schema itself. Claude Code also
+   gets the schema as a flag and runs with no tools. Gemini CLI has neither option, so
+   the schema goes into the prompt and the validation in code is the only check.
 3. `check_refs` compares the reply with the facts, and the call is logged.
 4. A reply that passes is shown, otherwise a briefing built from the facts.
 
@@ -157,11 +167,11 @@ draft yourself; it has no fact check. Details: [docs/model.md](docs/model.md).
 
 ## Data and privacy
 
-Lotse sends Claude the snapshot from `lotse snapshot`: branch, names of uncommitted
+Lotse sends the model the snapshot from `lotse snapshot`: branch, names of uncommitted
 files, the last ten commit messages, TODO lines in changed files, `NEXT.md`, when you
 last worked, the picked ticket and the keys of up to two alternatives. At wrap-up your
 notes are sent too. No file contents beyond that, and no data leaves your machine
-except through Claude Code.
+except through the model CLI you chose, Claude Code or Gemini CLI.
 
 | What | Where |
 |---|---|
@@ -173,7 +183,8 @@ except through Claude Code.
 
 1. Automated tests for the pure functions: `pick`, `check_refs`, the forecast,
    `next_status`, and the week and month summaries.
-2. A config file for the model and the timeout, today constants in `config.py`.
+2. A config file for the provider, the model and the timeout, today constants in
+   `config.py`.
 3. More providers through the existing `Provider` protocol.
 4. A retry for failed calls and a check of the free text against the facts.
 5. A summary by the model and a file export for the monthly check.

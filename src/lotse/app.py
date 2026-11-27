@@ -42,7 +42,7 @@ from lotse.components.start import SessionChoice, StartScreen
 from lotse.components.ticket_form import NewTicket, NewTicketScreen
 from lotse.components.week import WeekView
 from lotse.components.wrap import WrapScreen
-from lotse.config import MODEL, TIMEOUT_S
+from lotse.config import TIMEOUT_S, ProviderName
 from lotse.factcheck import check_refs
 from lotse.facts import build_snapshot
 from lotse.logbook import (
@@ -57,8 +57,8 @@ from lotse.logbook import (
     start_session,
 )
 from lotse.month import is_due, month_check
+from lotse.providers import make_provider
 from lotse.providers.base import Provider, ProviderError, Reply
-from lotse.providers.claude_cli import ClaudeCli
 from lotse.ui.theme import AMBER, ANSI_THEME, LOTSE_THEME, MUTED, TEXT
 from lotse.week import summarize_week
 from lotse.wrap import WrapResult, save_wrap
@@ -94,7 +94,9 @@ class LotseApp(App):
         Binding("question_mark", "show_help", "help", key_display="?"),
     ]
 
-    def __init__(self, db_path: Path, project: Path) -> None:
+    def __init__(
+        self, db_path: Path, project: Path, provider_name: ProviderName
+    ) -> None:
         super().__init__()
         self.db_path = db_path
         self.project = project
@@ -102,7 +104,8 @@ class LotseApp(App):
         self.choice: SessionChoice | None = None
         self.ticket: str | None = None
         self.backlog: Backlog | None = None
-        self.provider: Provider = ClaudeCli(MODEL)
+        self.provider_name = provider_name
+        self.provider: Provider = make_provider(provider_name)
         # Must happen before the CSS is parsed, otherwise $muted is unknown.
         self.register_theme(LOTSE_THEME)
         self.theme = "lotse"
@@ -489,7 +492,7 @@ class LotseApp(App):
         if isinstance(self.screen, WrapScreen):
             return
         # A provider tracks one process, so the draft must not share the briefing's.
-        provider = ClaudeCli(MODEL)
+        provider = make_provider(self.provider_name)
         on_call = partial(self._log_call, wrap.PURPOSE, self.session_id, provider)
         self.push_screen(
             WrapScreen(self._snapshot(self.choice), provider, on_call),

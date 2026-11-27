@@ -2,34 +2,22 @@
 
 import json
 import os
-import shutil
-import subprocess
 import tempfile
 import time
 from typing import Any
 
-from jsonschema import ValidationError, validate
-
-from lotse.providers.base import ProviderError, Reply
+from lotse.providers.base import CliProvider, ProviderError, Reply, check_schema
 
 
-class ClaudeCli:
+class ClaudeCli(CliProvider):
     name = "claude_cli"
-
-    def __init__(self, model: str | None = None) -> None:
-        self.model = model
-        self._process: subprocess.Popen[str] | None = None
+    label = "Claude Code"
 
     def complete(
         self, system: str, prompt: str, schema: dict[str, Any], timeout: float
     ) -> Reply:
-        exe = shutil.which("claude")
-        if exe is None:
-            raise ProviderError(
-                "Claude Code is not installed (claude not found on PATH)"
-            )
         cmd = [
-            exe,
+            self._executable("claude"),
             "-p",
             "--output-format", "json",
             "--json-schema", json.dumps(schema),
@@ -62,12 +50,7 @@ class ClaudeCli:
             raise ProviderError(result or "Claude returned no structured output")
 
         data = envelope["structured_output"]
-        try:
-            validate(data, schema)
-        except ValidationError as error:
-            raise ProviderError(
-                f"Reply does not match the schema: {error.message}"
-            ) from error
+        check_schema(data, schema)
 
         return Reply(
             data=data,
@@ -75,39 +58,3 @@ class ClaudeCli:
             model=next(iter(envelope.get("modelUsage") or {}), None),
             cost_usd=envelope.get("total_cost_usd"),
         )
-
-    def cancel(self) -> None:
-        process = self._process
-        if process is not None:
-            process.kill()
-
-    def _run(
-        self, cmd: list[str], prompt: str, cwd: str, env: dict[str, str], timeout: float
-    ) -> tuple[str, str, int]:
-        # Popen instead of subprocess.run, so cancel() can reach the process.
-        try:
-            process = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                cwd=cwd,
-                env=env,
-                encoding="utf-8",
-            )
-        except OSError as error:
-            raise ProviderError(f"Could not start Claude Code: {error}") from error
-
-        with process:
-            self._process = process
-            try:
-                stdout, stderr = process.communicate(prompt, timeout=timeout)
-            except subprocess.TimeoutExpired as error:
-                process.kill()
-                process.communicate()
-                raise ProviderError(
-                    f"Claude did not answer within {timeout:g} s"
-                ) from error
-            finally:
-                self._process = None
-        return stdout, stderr, process.returncode
